@@ -1,0 +1,55 @@
+name: Build ItemLook Mod from ZIP
+
+on:
+  workflow_dispatch:
+    inputs:
+      zip_path:
+        description: 'Путь к ZIP-архиву в репозитории'
+        required: true
+        default: 'itemlook-mod.zip'
+  push:
+    paths:
+      - 'itemlook-mod.zip'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Unpack ZIP archive
+        run: |
+          ZIP_FILE="${{ inputs.zip_path || 'itemlook-mod.zip' }}"
+          unzip -o "$ZIP_FILE" -d unpacked_mod
+
+      - name: Locate project root and set up Java
+        id: locate_proj
+        run: |
+          if [ -f "unpacked_mod/itemlook/gradlew" ]; then
+            echo "proj_dir=unpacked_mod/itemlook" >> "$GITHUB_OUTPUT"
+          elif [ -f "unpacked_mod/gradlew" ]; then
+            echo "proj_dir=unpacked_mod" >> "$GITHUB_OUTPUT"
+          else
+            echo "Не найден gradlew внутри архива"
+            exit 1
+          fi
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Build mod with Gradle
+        run: |
+          cd "${{ steps.locate_proj.outputs.proj_dir }}"
+          chmod +x gradlew
+          ./gradlew build --no-daemon
+
+      - name: Upload built JAR artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: itemlook-mod-jar
+          path: ${{ steps.locate_proj.outputs.proj_dir }}/build/libs/*.jar
